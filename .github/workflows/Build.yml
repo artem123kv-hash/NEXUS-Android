@@ -57,6 +57,45 @@ jobs:
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Found project: $PROJECT_DIR"
 
+      # === ИСПРАВЛЕНИЕ: синхронизация JVM-версий Java и Kotlin ===
+      - name: Fix JVM target mismatch
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          APP_BUILD_FILE="app/build.gradle"
+          if [ ! -f "$APP_BUILD_FILE" ]; then
+            APP_BUILD_FILE="app/build.gradle.kts"
+          fi
+          if [ ! -f "$APP_BUILD_FILE" ]; then
+            echo "ERROR: app/build.gradle not found!"
+            exit 1
+          fi
+
+          echo "Patching $APP_BUILD_FILE..."
+
+          # Если это Groovy DSL (build.gradle)
+          if [[ "$APP_BUILD_FILE" == *.gradle ]]; then
+            # Добавляем compileOptions в android { ... }
+            if ! grep -q "sourceCompatibility" "$APP_BUILD_FILE"; then
+              sed -i '/android {/a \    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n    }' "$APP_BUILD_FILE"
+            fi
+            # Добавляем kotlinOptions { jvmTarget = "17" }
+            if ! grep -q "jvmTarget" "$APP_BUILD_FILE"; then
+              sed -i '/android {/a \    kotlinOptions {\n        jvmTarget = "17"\n    }' "$APP_BUILD_FILE"
+            fi
+          # Если это Kotlin DSL (build.gradle.kts)
+          else
+            if ! grep -q "sourceCompatibility" "$APP_BUILD_FILE"; then
+              sed -i '/android {/a \    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }' "$APP_BUILD_FILE"
+            fi
+            if ! grep -q "jvmTarget" "$APP_BUILD_FILE"; then
+              sed -i '/android {/a \    kotlinOptions {\n        jvmTarget = "17"\n    }' "$APP_BUILD_FILE"
+            fi
+          fi
+
+          echo "--- Patched section ---"
+          grep -A 5 "compileOptions" "$APP_BUILD_FILE" || true
+          grep -A 3 "kotlinOptions" "$APP_BUILD_FILE" || true
+
       - name: Build NEXUS APK
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
