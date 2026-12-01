@@ -23,7 +23,6 @@ jobs:
             echo "ERROR: CHATGPT-NEXUS-Android.zip not found!"
             exit 1
           fi
-
           mkdir -p app_project
           unzip -o CHATGPT-NEXUS-Android.zip -d app_project
 
@@ -33,45 +32,49 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # 1. Добавляем установку Android SDK
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      # 2. Настраиваем Gradle (лучше через setup-gradle для кеша, но можно и без него)
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
 
       - name: Find Android project
         id: locate
         run: |
-          SETTINGS_FILE=$(find app_project -type f \\
-            \\( -name "settings.gradle.kts" -o -name "settings.gradle" \\) \\
+          SETTINGS_FILE=$(find app_project -type f \
+            \( -name "settings.gradle.kts" -o -name "settings.gradle" \) \
             -print -quit)
-
           if [ -z "$SETTINGS_FILE" ]; then
             echo "ERROR: Gradle settings file not found!"
             find app_project -maxdepth 4 -type f
             exit 1
           fi
-
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Found project: $PROJECT_DIR"
 
+      # 3. Используем Gradle Wrapper проекта (./gradlew), а не глобальный gradle
       - name: Build NEXUS APK
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
-          gradle -p "${{ steps.locate.outputs.project_dir }}" \\
-            assembleDebug --no-daemon
+          # Даем права на выполнение и запускаем сборку
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
       - name: Locate APK
         id: apk
         run: |
-          APK=$(find "${{ steps.locate.outputs.project_dir }}" \\
-            -type f -path "*/build/outputs/apk/debug/*.apk" \\
+          APK=$(find "${{ steps.locate.outputs.project_dir }}" \
+            -type f -path "*/build/outputs/apk/debug/*.apk" \
             -print -quit)
-
           if [ -z "$APK" ]; then
             echo "ERROR: APK was not generated!"
             exit 1
           fi
-
           echo "apk_path=$APK" >> "$GITHUB_OUTPUT"
 
       - name: Upload NEXUS APK
