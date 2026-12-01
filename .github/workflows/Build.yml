@@ -32,15 +32,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # 1. Добавляем установку Android SDK
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: ''
 
-      # 2. Настраиваем Gradle (лучше через setup-gradle для кеша, но можно и без него)
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Find Android project
         id: locate
@@ -57,11 +57,13 @@ jobs:
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Found project: $PROJECT_DIR"
 
-      # 3. Используем Gradle Wrapper проекта (./gradlew), а не глобальный gradle
       - name: Build NEXUS APK
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
-          # Даем права на выполнение и запускаем сборку
+          if [ ! -f "gradlew" ]; then
+            echo "gradlew not found. Generating Gradle Wrapper..."
+            gradle wrapper --gradle-version 8.9
+          fi
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
